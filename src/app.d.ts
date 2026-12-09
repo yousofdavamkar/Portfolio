@@ -8,6 +8,16 @@ declare global {
 		// interface PageState {}
 		// interface Platform {}
 	}
+
+	namespace svelteHTML {
+		interface HTMLAttributes<T> {
+			'pi-animate'?: string | null;
+			'pi-scroll'?: string | null;
+			'pi-pin'?: string | null;
+			'pi-stack'?: string | null;
+			'pi-flow'?: string | null;
+		}
+	}
 }
 
 export {};

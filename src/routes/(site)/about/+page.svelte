@@ -1,31 +1,464 @@
 <script lang="ts">
- import {getContext} from 'svelte';
- import {ArrowRight,ArrowDown,Code2,Layers,Heart,GraduationCap,Languages,Route} from '@lucide/svelte';
- import {Button} from '#lib/components/ui/button/index.js';
- import * as Accordion from '#lib/components/ui/accordion/index.js';
- import {Badge} from '#lib/components/ui/badge/index.js';
- import {PORTFOLIO,type PortfolioContext} from '#lib/state/portfolio.svelte.js';
- import Portrait from '#lib/components/Portrait.svelte';
- import Ornament from '#lib/components/Ornament.svelte';
- const portfolio=getContext<PortfolioContext>(PORTFOLIO);const profile=$derived(portfolio.content.profile);
+	import { getContext, onMount } from 'svelte';
+	import {
+		PORTFOLIO,
+		PI_SHELL,
+		type PortfolioContext,
+		type PiShellContext
+	} from '#lib/state/portfolio.svelte.js';
+	import { piMotion } from '#lib/pi/motion.js';
+	import { stopLenis, startLenis, scrollToTop } from '#lib/pi/lenis.js';
+	import { waitPreloader } from '#lib/pi/preloader.js';
+	import { splitName, buildSkillBars } from '#lib/pi/profile.js';
+
+	const portfolio = getContext<PortfolioContext>(PORTFOLIO);
+	const shell = getContext<PiShellContext>(PI_SHELL);
+
+	const profile = $derived(portfolio.content.profile);
+	const projects = $derived(portfolio.content.projects);
+	const nameParts = $derived(splitName(profile?.name));
+	const skills = $derived(profile?.skills?.length ? profile.skills : ['SvelteKit', 'TypeScript', 'UI/UX design', 'Convex']);
+	const skillBars = $derived(buildSkillBars(skills));
+	const allTools = $derived(Array.from(new Set([...skills, ...projects.flatMap((p) => p.stack)])));
+
+	let asideOpen = $state(false);
+	let isDesktopAside = $state(false);
+	let asideEl = $state<HTMLElement>();
+	let toggleBtn = $state<HTMLButtonElement>();
+	let closeBtn = $state<HTMLButtonElement>();
+
+	function badgeAbbr(label: string): string {
+		const cleaned = label.replace(/[^a-zA-Z0-9\s/+-]/g, '').trim();
+		const parts = cleaned.split(/[\s/]+/).filter(Boolean);
+		if (parts.length >= 2) return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+		return cleaned.slice(0, 2).toUpperCase() || 'UI';
+	}
+
+	function setAside(open: boolean) {
+		if (open === asideOpen) return;
+		asideOpen = open;
+		document.body.classList.toggle('has-aside-open', open);
+		if (open) {
+			stopLenis();
+			requestAnimationFrame(() => closeBtn?.focus());
+		} else {
+			startLenis();
+			toggleBtn?.focus();
+		}
+	}
+
+	onMount(() => {
+		scrollToTop(true);
+		shell.setHeaderPinned(true);
+
+		const mq = window.matchMedia('(min-width: 1200px)');
+		const syncMq = () => {
+			isDesktopAside = mq.matches;
+			if (mq.matches && asideOpen) setAside(false);
+		};
+		syncMq();
+		mq.addEventListener('change', syncMq);
+
+		const FOCUSABLE = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (!asideOpen) return;
+			if (e.key === 'Escape') {
+				e.preventDefault();
+				setAside(false);
+				return;
+			}
+			if (e.key === 'Tab' && asideEl) {
+				const list = Array.from(asideEl.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
+					(el) => el.offsetParent !== null
+				);
+				if (!list.length) return;
+				const first = list[0];
+				const last = list[list.length - 1];
+				if (e.shiftKey && document.activeElement === first) {
+					e.preventDefault();
+					last.focus();
+				} else if (!e.shiftKey && document.activeElement === last) {
+					e.preventDefault();
+					first.focus();
+				} else if (!asideEl.contains(document.activeElement)) {
+					e.preventDefault();
+					first.focus();
+				}
+			}
+		};
+
+		const onPointerDown = (e: PointerEvent) => {
+			if (!asideOpen || !(e.target instanceof Node)) return;
+			if (asideEl?.contains(e.target) || toggleBtn?.contains(e.target)) return;
+			setAside(false);
+		};
+
+		document.addEventListener('keydown', onKeyDown);
+		document.addEventListener('pointerdown', onPointerDown);
+
+		let disposed = false;
+		waitPreloader().then(() => {
+			if (disposed) return;
+			startLenis();
+			piMotion.init(shell.root ?? document.body);
+			piMotion.refresh();
+		});
+
+		return () => {
+			disposed = true;
+			mq.removeEventListener('change', syncMq);
+			document.removeEventListener('keydown', onKeyDown);
+			document.removeEventListener('pointerdown', onPointerDown);
+			document.body.classList.remove('has-aside-open');
+			piMotion.destroy();
+		};
+	});
 </script>
-<svelte:head><title>About me — {profile?.name}</title><meta name="description" content={profile?.bio}/></svelte:head>
-<section class="about-page content-page">
- <h1 data-reveal class="speech section-label speech-tail">About me <span aria-hidden="true">😎</span></h1>
- <div class="about-grid">
-  <div class="about-visual"><Portrait compact/></div>
-  <div data-reveal class="about-content">
-   <h2 class="speech question-bubble">What do you want to know about me?</h2>
-   <p class="body-copy">{profile?.bio}</p>
-   <Accordion.Root type="single" class="about-accordion">
-    <Accordion.Item value="journey"><Accordion.Trigger><span><Route size={19}/> My journey</span></Accordion.Trigger><Accordion.Content><p class="body-copy whitespace-pre-line">{profile?.journey}</p></Accordion.Content></Accordion.Item>
-    <Accordion.Item value="skills"><Accordion.Trigger><span><Code2 size={19}/> My hard skills</span></Accordion.Trigger><Accordion.Content><div class="skills-list">{#each profile?.skills??[] as skill}<Badge variant="outline">{skill}</Badge>{/each}</div></Accordion.Content></Accordion.Item>
-    <Accordion.Item value="approach"><Accordion.Trigger><span><Layers size={19}/> How I work</span></Accordion.Trigger><Accordion.Content><p class="body-copy">From the first sketch to the last interaction, I care about how an experience looks, feels, and works. Design and development belong in the same conversation.</p></Accordion.Content></Accordion.Item>
-    <Accordion.Item value="interests"><Accordion.Trigger><span><Heart size={19}/> What I care about</span></Accordion.Trigger><Accordion.Content><p class="body-copy">Clear interfaces, accessible experiences, and the small details that make everyday interactions feel effortless.</p></Accordion.Content></Accordion.Item>
-   </Accordion.Root>
-   <Button href="/work" variant="outline" class="pill-action">Explore my work <ArrowRight size={18}/></Button>
-  </div>
- </div>
- <Ornament class="about-ornament"/>
- <Button href="/work" variant="outline" size="icon" class="section-next" aria-label="Explore portfolio"><ArrowDown size={22}/></Button>
+
+<svelte:head>
+	<title>About me — {profile?.name ?? 'Yousof Davamkar'}</title>
+	<meta
+		name="description"
+		content={profile?.bio ?? 'Profile, engineering stack, and design approach of Yousof Davamkar.'}
+	/>
+</svelte:head>
+
+<section class="about-hero">
+	<div class="container--wide">
+		<h1 class="visually-hidden">
+			{profile?.name ?? 'Yousof Davamkar'} — {profile?.role ?? 'Fullstack web developer'}
+		</h1>
+		<div class="about-intro">
+			<h2 class="pi-big-title pi-light-title">About me</h2>
+		</div>
+	</div>
+</section>
+
+<section class="about-body">
+	<div class="container--wide body-container">
+		<aside
+			bind:this={asideEl}
+			class="aside"
+			class:is-open={asideOpen}
+			id="about-aside"
+			data-lenis-prevent
+			role={isDesktopAside ? undefined : 'dialog'}
+			aria-modal={isDesktopAside ? undefined : 'true'}
+			aria-label="Profile and contacts"
+			pi-animate="type:slide-right; dist:60; dur:0.9; delay:0.2; motion-safe:true;"
+		>
+			<button
+				bind:this={closeBtn}
+				type="button"
+				class="aside__close"
+				aria-label="Close profile and contacts"
+				onclick={() => setAside(false)}
+			>
+				<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+					<path d="M6 6l12 12M18 6L6 18" />
+				</svg>
+			</button>
+
+			<div class="aside--header">
+				<h2 class="name pi-light-title">
+					{nameParts.first} <span>{nameParts.last}</span>
+				</h2>
+				<h3 class="job">{profile?.role ?? 'Fullstack web developer'}</h3>
+
+				<figure>
+					<img src="/images/portrait.png" alt={profile?.name ?? 'Yousof Davamkar'} width="850" height="585" decoding="async" />
+				</figure>
+
+				<div class="intro">
+					<p>{profile?.bio ?? 'I design and build thoughtful digital products and interfaces.'}</p>
+					{#if profile?.journey}
+						<p class="whitespace-pre-line">{profile.journey}</p>
+					{/if}
+				</div>
+
+				<div class="aside--status">
+					<span class="aside--status-dot" class:is-available={Boolean(profile?.available)} aria-hidden="true"></span>
+					<span>{profile?.available ? 'Open to opportunities' : 'Focused on select work'}</span>
+				</div>
+			</div>
+
+			<div class="aside--block">
+				<h3>Contacts</h3>
+				<ul>
+					<li>
+						<a class="icon icon--send" href="/contact">
+							<span>Send a message</span>
+						</a>
+					</li>
+					{#if profile?.email}
+						<li>
+							<a class="icon icon--email" href={`mailto:${profile.email}`}>
+								<span>{profile.email}</span>
+							</a>
+						</li>
+					{/if}
+					{#if portfolio.resumeUrl}
+						<li>
+							<a class="icon icon--download" href={portfolio.resumeUrl} target="_blank" rel="noopener noreferrer">
+								<span>Download CV (PDF)</span>
+							</a>
+						</li>
+					{/if}
+				</ul>
+			</div>
+
+			{#if profile?.github || profile?.linkedin}
+				<div class="aside--block">
+					<h3>Follow me</h3>
+					<div class="socials">
+						{#if profile?.github}
+							<a
+								class="icon icon--github"
+								href={profile.github}
+								target="_blank"
+								rel="noopener noreferrer"
+								aria-label="GitHub"
+							></a>
+						{/if}
+						{#if profile?.linkedin}
+							<a
+								class="icon icon--linkedin"
+								href={profile.linkedin}
+								target="_blank"
+								rel="noopener noreferrer"
+								aria-label="LinkedIn"
+							></a>
+						{/if}
+					</div>
+				</div>
+			{/if}
+		</aside>
+
+		<button
+			bind:this={toggleBtn}
+			type="button"
+			class="aside-toggle"
+			aria-controls="about-aside"
+			aria-expanded={asideOpen}
+			aria-haspopup="dialog"
+			aria-label="Open profile and contacts"
+			onclick={() => setAside(true)}
+		>
+			<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<circle cx="12" cy="8" r="4" />
+				<path d="M4 20c1.8-4 14.2-4 16 0" />
+			</svg>
+		</button>
+
+		<div class="content">
+			<div class="bento">
+				<div
+					class="quote tile tile--dark"
+					pi-animate={'disable: true; type: slide-up; dist: 40; dur: 0.9; motion-safe: true; reverse:true; mobile: { disable: false; dist:20; reverse:false; }'}
+				>
+					<figure class="quote">
+						<blockquote>
+							<p>
+								{profile?.journey ||
+									'Custom web interfaces and fullstack systems crafted for clarity, speed, and lasting impact'}
+							</p>
+						</blockquote>
+						<figcaption>{profile?.name ?? 'Yousof Davamkar'}</figcaption>
+					</figure>
+
+					<section class="process-wrap" aria-labelledby="process-title">
+						<header class="tile--header">
+							<h2 id="process-title" class="pi-title pi-light-title">How I work</h2>
+						</header>
+						<ol class="process">
+							<li>
+								<h3>Listening</h3>
+								<p>I start by understanding goals, audience, and real constraints before touching a layout.</p>
+							</li>
+							<li>
+								<h3>Design</h3>
+								<p>Structure, visual hierarchy, and interactive systems aligned early so every screen feels intentional.</p>
+							</li>
+							<li>
+								<h3>Development</h3>
+								<p>Clean, typed, accessible code built on modern fullstack tooling and real-time data.</p>
+							</li>
+							<li>
+								<h3>Delivery</h3>
+								<p>Thorough verification across devices, performance tuning, and maintainable handoff.</p>
+							</li>
+						</ol>
+					</section>
+				</div>
+
+				<ul
+					class="tile tile--stats"
+					aria-label="In numbers"
+					pi-animate={"disable: true; type: slide-up; dist: 40; dur: 0.9; motion-safe: true; reverse:true; target:'.quote'; mobile: { disable: false; dist:20; reverse:false; }"}
+				>
+					<li>
+						<strong>{profile?.experience ?? '3+'}</strong>
+						<span>Years of experience</span>
+					</li>
+					<li>
+						<strong>{projects.length}</strong>
+						<span>{projects.length === 1 ? 'Featured project live' : 'Featured projects live'}</span>
+					</li>
+					<li>
+						<strong>{skills.length}</strong>
+						<span>Core skills in stack</span>
+					</li>
+					<li>
+						<strong>{profile?.available ? 'Open' : 'Select'}</strong>
+						<span>Collaboration availability</span>
+					</li>
+				</ul>
+
+				<article
+					class="tile tile--card tile--group tile--g4"
+					pi-animate={'type: slide-left; dist: 50; dur: 0.9; delay: 0.1; motion-safe: true; reverse:true; mobile: { dist: 20 }'}
+				>
+					<h3>Focus</h3>
+					<ul class="bullets">
+						<li>End-to-end web application architecture</li>
+						<li>UI/UX design systems &amp; interaction polish</li>
+						<li>Real-time fullstack platforms &amp; APIs</li>
+						<li>Restyling and elevating existing products</li>
+						<li>Accessible, keyboard-first web craft</li>
+					</ul>
+				</article>
+
+				<section class="do" aria-labelledby="do-title">
+					<header class="tile tile--head" pi-animate={'type: slide-right; dist: 40; dur: 0.9; motion-safe: true; mobile: { dist: 20 }'}>
+						<h2 id="do-title" class="pi-light-title">What I can do</h2>
+						<div class="do-works">
+							<a href="/work">Works<i class="icon icon--link" aria-hidden="true"></i></a>
+						</div>
+					</header>
+
+					<article
+						class="tile tile--card tile--group tile--g1"
+						pi-animate={'type: slide-right; dist: 50; dur: 0.9; motion-safe: true; reverse: true; mobile: { dist: 20 }'}
+					>
+						<h3>Engineering &amp; UI/UX</h3>
+						<ul class="bullets">
+							<li>From concept and interface layout to production-ready fullstack software</li>
+							<li>Typed component architectures, responsive CSS systems, and accessible markup</li>
+							<li>Kinetic motion, smooth scrolling, and micro-interactions tuned for real hardware</li>
+							<li>Fast server-rendered pages backed by real-time reactive data</li>
+						</ul>
+
+						<ul class="skill-bars">
+							{#each skillBars as bar (bar.name)}
+								<li style={`--level:${bar.level}%`}>
+									<span>{bar.name}</span>
+									<span class="skill-bars--value">{bar.level}%</span>
+									<span class="skill-bars--track" aria-hidden="true"></span>
+								</li>
+							{/each}
+						</ul>
+
+						<ul class="tool-list">
+							{#each allTools as tool (tool)}
+								<li>
+									<span class="logo--text" aria-hidden="true">{badgeAbbr(tool)}</span>
+									<span>{tool}</span>
+								</li>
+							{/each}
+						</ul>
+					</article>
+
+					<article
+						class="tile tile--card tile--group tile--g2"
+						pi-animate={'type: slide-left; dist: 50; dur: 0.9; delay: 0.1; motion-safe: true; reverse: true; mobile: { dist: 20 }'}
+					>
+						<h3>Fullstack &amp; Data</h3>
+						<ul class="bullets">
+							<li>Reactive cloud databases, typed schemas, and live subscriptions</li>
+							<li>Authenticated studio dashboards, uploads, and content workflows</li>
+							<li>Server actions, rate-limited endpoints, and secure session cookies</li>
+							<li>Clean API design built for reliability and fast iteration</li>
+						</ul>
+					</article>
+
+					<article
+						class="tile tile--card tile--group tile--g3"
+						pi-animate={'type: slide-up; dist: 50; dur: 0.9; delay: 0.15; motion-safe: true; reverse: true; mobile: { dist: 20 }'}
+					>
+						<h3>Design &amp; Motion</h3>
+						<ul class="bullets">
+							<li>Editorial typography and balanced visual hierarchy</li>
+							<li>Component libraries that scale gracefully across breakpoints</li>
+							<li>Scroll-driven choreography with reduced-motion respect</li>
+							<li>Clear interactive states, feedback, and effortless navigation</li>
+						</ul>
+					</article>
+				</section>
+
+				<section class="method-wrap" aria-labelledby="values-title">
+					<div
+						class="values-left tile tile--values"
+						pi-animate={"type: slide-up; dist: 50; dur: 0.9; motion-safe: true; reverse: true; target:'.values-left'; mobile: { dist: 20; reverse: false; }"}
+					>
+						<header class="tile--header">
+							<h2 id="values-title" class="pi-light-title">Method</h2>
+						</header>
+						<ul class="values">
+							<li>
+								<h3>Accessibility</h3>
+								<p>Interfaces built to WCAG standards: full keyboard navigation, strong contrast, and semantic structure.</p>
+							</li>
+							<li>
+								<h3>Performance</h3>
+								<p>Lean assets, deferred secondary bundles, and purposeful animation that never sacrifices responsiveness.</p>
+							</li>
+						</ul>
+					</div>
+
+					<div
+						class="tile tile--values-tab"
+						pi-animate={"type: slide-up; dist: 50; dur: 0.9; motion-safe: true; reverse: true; target:'.values-left'; mobile: { dist: 20; reverse: false; }"}
+					>
+						<ul class="values">
+							<li>
+								<h3>Clarity</h3>
+								<p>Design and development belong in the same conversation so interfaces feel intuitive from the first click.</p>
+							</li>
+							<li>
+								<h3>Maintainability</h3>
+								<p>Modular TypeScript architecture that stays clean, readable, and easy to extend as products evolve.</p>
+							</li>
+						</ul>
+					</div>
+				</section>
+
+				<section
+					class="ai-wrap tile tile--card"
+					aria-labelledby="principles-title"
+					pi-animate={'type: slide-up; dist: 50; dur: 0.9; motion-safe: true; reverse: true; mobile: { dist: 20 }'}
+				>
+					<header class="tile--header">
+						<h2 id="principles-title" class="pi-light-title">Craft &amp; Collaboration</h2>
+					</header>
+					<ul class="ai-list">
+						<li>
+							<h3>Design-First Engineering</h3>
+							<p>Translating refined visual concepts directly into fluid, pixel-accurate production interfaces.</p>
+						</li>
+						<li>
+							<h3>Live Content Workflows</h3>
+							<p>Empowering teams and owners to publish projects, updates, and media without touching deployments.</p>
+						</li>
+						<li>
+							<h3>Start a Conversation</h3>
+							<p>
+								Have a product idea or interface challenge?
+								<a class="pi-link" href="/contact">Get in touch</a> and let's explore what we can build together.
+							</p>
+						</li>
+					</ul>
+				</section>
+			</div>
+		</div>
+	</div>
 </section>
