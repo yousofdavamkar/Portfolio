@@ -22,8 +22,12 @@
 	const filtered = $derived(
 		activeCategory === 'All' ? allProjects : allProjects.filter((p) => p.category === activeCategory)
 	);
-	const featured = $derived(filtered.slice(0, 3));
-	const others = $derived(filtered.slice(3));
+	const featured = $derived.by(() => {
+		const flagged = filtered.filter((p) => p.featured);
+		if (flagged.length > 0) return flagged.slice(0, 3);
+		return filtered.slice(0, 3);
+	});
+	const others = $derived(filtered.filter((p) => !featured.some((f) => f._id === p._id)));
 	const isHorizontal = $derived(featured.length > 1);
 
 	let stageEl = $state<HTMLElement>();
@@ -310,8 +314,8 @@
 								<p class="works-card--year">{projectYear(project, idx)}</p>
 								<h2 class="works-card--title">{project.title}</h2>
 								<h3 class="works-card--category">{project.category}</h3>
-								{#if project.summary}
-									<h4 class="works-card--topic">{project.summary}</h4>
+								{#if project.topic || project.summary}
+									<h4 class="works-card--topic">{project.topic || project.summary}</h4>
 								{/if}
 							</div>
 						</a>

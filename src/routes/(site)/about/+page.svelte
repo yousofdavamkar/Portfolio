@@ -6,10 +6,11 @@
 		type PortfolioContext,
 		type PiShellContext
 	} from '#lib/state/portfolio.svelte.js';
+	import { aboutSections } from '#lib/about.js';
 	import { piMotion } from '#lib/pi/motion.js';
 	import { stopLenis, startLenis, scrollToTop } from '#lib/pi/lenis.js';
 	import { waitPreloader } from '#lib/pi/preloader.js';
-	import { splitName, buildSkillBars } from '#lib/pi/profile.js';
+	import { splitName, buildSkillBars, buildStats, splitLanguageEntry } from '#lib/pi/profile.js';
 
 	const portfolio = getContext<PortfolioContext>(PORTFOLIO);
 	const shell = getContext<PiShellContext>(PI_SHELL);
@@ -17,9 +18,21 @@
 	const profile = $derived(portfolio.content.profile);
 	const projects = $derived(portfolio.content.projects);
 	const nameParts = $derived(splitName(profile?.name));
-	const skills = $derived(profile?.skills?.length ? profile.skills : ['SvelteKit', 'TypeScript', 'UI/UX design', 'Convex']);
-	const skillBars = $derived(buildSkillBars(skills));
+	const skills = $derived(
+		profile?.skills?.length ? profile.skills : ['TypeScript', 'SvelteKit', 'React', 'UI/UX Design', 'Convex']
+	);
+	const skillBars = $derived(buildSkillBars(profile));
+	const stats = $derived(buildStats(profile, projects));
 	const allTools = $derived(Array.from(new Set([...skills, ...projects.flatMap((p) => p.stack)])));
+	const workExperience = $derived(profile?.workExperience ?? []);
+	const education = $derived(profile?.education ?? []);
+	const activities = $derived(profile?.activities ?? []);
+	const softSkills = $derived(profile?.softSkills ?? []);
+	const languages = $derived(profile?.languages ?? []);
+	const extraSocials = $derived.by(() => {
+		const known = new Set([profile?.github, profile?.linkedin, profile?.website].filter(Boolean));
+		return (profile?.socialLinks ?? []).filter((item) => item.url && !known.has(item.url));
+	});
 
 	let asideOpen = $state(false);
 	let isDesktopAside = $state(false);
@@ -119,17 +132,25 @@
 	<title>About me — {profile?.name ?? 'Yousof Davamkar'}</title>
 	<meta
 		name="description"
-		content={profile?.bio ?? 'Profile, engineering stack, and design approach of Yousof Davamkar.'}
+		content={profile?.bio ?? 'Profile, engineering experience, and full-stack skills of Yousof Davamkar.'}
 	/>
 </svelte:head>
 
 <section class="about-hero">
 	<div class="container--wide">
 		<h1 class="visually-hidden">
-			{profile?.name ?? 'Yousof Davamkar'} — {profile?.role ?? 'Fullstack web developer'}
+			{profile?.name ?? 'Yousof Davamkar'} — {profile?.role ?? 'Full-Stack Web Developer'}
 		</h1>
 		<div class="about-intro">
 			<h2 class="pi-big-title pi-light-title">About me</h2>
+
+			<nav class="about-topics-nav" aria-label="Explore about topics">
+				{#each aboutSections as section (section.slug)}
+					<a class="about-topic-pill" href={`/about/${section.slug}`}>
+						{section.label}
+					</a>
+				{/each}
+			</nav>
 		</div>
 	</div>
 </section>
@@ -163,10 +184,23 @@
 				<h2 class="name pi-light-title">
 					{nameParts.first} <span>{nameParts.last}</span>
 				</h2>
-				<h3 class="job">{profile?.role ?? 'Fullstack web developer'}</h3>
+				<h3 class="job">
+					{profile?.role ?? 'Full-Stack Web Developer'}
+					{#if profile?.company || profile?.location}
+						<span style="display: block; font-size: 0.78em; opacity: 0.7; margin-top: 0.35rem;">
+							{[profile?.company, profile?.location].filter(Boolean).join(' · ')}
+						</span>
+					{/if}
+				</h3>
 
 				<figure>
-					<img src="/images/portrait.png" alt={profile?.name ?? 'Yousof Davamkar'} width="850" height="585" decoding="async" />
+					<img
+						src={profile?.portrait || '/images/portrait.png'}
+						alt={profile?.name ?? 'Yousof Davamkar'}
+						width="850"
+						height="585"
+						decoding="async"
+					/>
 				</figure>
 
 				<div class="intro">
@@ -197,6 +231,13 @@
 							</a>
 						</li>
 					{/if}
+					{#if profile?.website}
+						<li>
+							<a class="icon icon--send" href={profile.website} target="_blank" rel="noopener noreferrer">
+								<span>{profile.website.replace(/^https?:\/\//, '').replace(/\/$/, '')}</span>
+							</a>
+						</li>
+					{/if}
 					{#if portfolio.resumeUrl}
 						<li>
 							<a class="icon icon--download" href={portfolio.resumeUrl} target="_blank" rel="noopener noreferrer">
@@ -204,6 +245,13 @@
 							</a>
 						</li>
 					{/if}
+					{#each extraSocials as social (social.url)}
+						<li>
+							<a class="icon icon--send" href={social.url} target="_blank" rel="noopener noreferrer">
+								<span>{social.label}</span>
+							</a>
+						</li>
+					{/each}
 				</ul>
 			</div>
 
@@ -259,8 +307,9 @@
 					<figure class="quote">
 						<blockquote>
 							<p>
-								{profile?.journey ||
-									'Custom web interfaces and fullstack systems crafted for clarity, speed, and lasting impact'}
+								{profile?.quote ||
+									profile?.journey ||
+									'Custom web interfaces and full-stack systems crafted for clarity, speed, and lasting impact'}
 							</p>
 						</blockquote>
 						<figcaption>{profile?.name ?? 'Yousof Davamkar'}</figcaption>
@@ -281,11 +330,11 @@
 							</li>
 							<li>
 								<h3>Development</h3>
-								<p>Clean, typed, accessible code built on modern fullstack tooling and real-time data.</p>
+								<p>Clean, typed, accessible code built on modern full-stack tooling and real-time data.</p>
 							</li>
 							<li>
-								<h3>Delivery</h3>
-								<p>Thorough verification across devices, performance tuning, and maintainable handoff.</p>
+								<h3>Delivery &amp; Mentoring</h3>
+								<p>Thorough verification across devices, performance tuning, documentation, and team enablement.</p>
 							</li>
 						</ol>
 					</section>
@@ -296,37 +345,57 @@
 					aria-label="In numbers"
 					pi-animate={"disable: true; type: slide-up; dist: 40; dur: 0.9; motion-safe: true; reverse:true; target:'.quote'; mobile: { disable: false; dist:20; reverse:false; }"}
 				>
-					<li>
-						<strong>{profile?.experience ?? '3+'}</strong>
-						<span>Years of experience</span>
-					</li>
-					<li>
-						<strong>{projects.length}</strong>
-						<span>{projects.length === 1 ? 'Featured project live' : 'Featured projects live'}</span>
-					</li>
-					<li>
-						<strong>{skills.length}</strong>
-						<span>Core skills in stack</span>
-					</li>
-					<li>
-						<strong>{profile?.available ? 'Open' : 'Select'}</strong>
-						<span>Collaboration availability</span>
-					</li>
+					{#each stats as stat (stat.label)}
+						<li>
+							<strong>{stat.value}</strong>
+							<span>{stat.label}</span>
+						</li>
+					{/each}
 				</ul>
 
 				<article
 					class="tile tile--card tile--group tile--g4"
 					pi-animate={'type: slide-left; dist: 50; dur: 0.9; delay: 0.1; motion-safe: true; reverse:true; mobile: { dist: 20 }'}
 				>
-					<h3>Focus</h3>
+					<h3>Consulting</h3>
 					<ul class="bullets">
-						<li>End-to-end web application architecture</li>
-						<li>UI/UX design systems &amp; interaction polish</li>
-						<li>Real-time fullstack platforms &amp; APIs</li>
-						<li>Restyling and elevating existing products</li>
-						<li>Accessible, keyboard-first web craft</li>
+						<li>Product &amp; architecture analysis</li>
+						<li>UI/UX design system direction</li>
+						<li>Stack selection &amp; AI integration</li>
+						<li>Developer training &amp; team mentoring</li>
+						<li>Restyling &amp; modernizing existing apps</li>
 					</ul>
 				</article>
+
+				{#if workExperience.length > 0}
+					<section
+						id="experience"
+						class="tile tile--card tile--full"
+						aria-labelledby="exp-title"
+						pi-animate={'type: slide-up; dist: 45; dur: 0.9; motion-safe: true; reverse: true; mobile: { dist: 20 }'}
+					>
+						<header class="tile--header">
+							<h2 id="exp-title" class="pi-light-title">Work experience</h2>
+							<a class="pi-link" href="/about/experience">Full timeline</a>
+						</header>
+
+						<ul class="exp-list">
+							{#each workExperience as item (item.role + item.company)}
+								<li class="exp-item">
+									<div>
+										<span class="exp-period">{item.period}</span>
+										{#if item.location}<span class="exp-location">{item.location}</span>{/if}
+									</div>
+									<div>
+										<h3 class="exp-role">{item.role}</h3>
+										<span class="exp-company">{item.company}</span>
+										<p class="exp-summary">{item.summary}</p>
+									</div>
+								</li>
+							{/each}
+						</ul>
+					</section>
+				{/if}
 
 				<section class="do" aria-labelledby="do-title">
 					<header class="tile tile--head" pi-animate={'type: slide-right; dist: 40; dur: 0.9; motion-safe: true; mobile: { dist: 20 }'}>
@@ -340,12 +409,12 @@
 						class="tile tile--card tile--group tile--g1"
 						pi-animate={'type: slide-right; dist: 50; dur: 0.9; motion-safe: true; reverse: true; mobile: { dist: 20 }'}
 					>
-						<h3>Engineering &amp; UI/UX</h3>
+						<h3>Hard skills &amp; front-end</h3>
 						<ul class="bullets">
-							<li>From concept and interface layout to production-ready fullstack software</li>
-							<li>Typed component architectures, responsive CSS systems, and accessible markup</li>
-							<li>Kinetic motion, smooth scrolling, and micro-interactions tuned for real hardware</li>
-							<li>Fast server-rendered pages backed by real-time reactive data</li>
+							<li>From concept and UI mockup to production-ready full-stack software</li>
+							<li>Semantic HTML, CSS systems, TypeScript, SvelteKit, React, and modern JavaScript</li>
+							<li>Scroll choreography, smooth motion, and responsive accessibility</li>
+							<li>Speed, SEO, structured data, and Core Web Vitals optimization</li>
 						</ul>
 
 						<ul class="skill-bars">
@@ -372,12 +441,12 @@
 						class="tile tile--card tile--group tile--g2"
 						pi-animate={'type: slide-left; dist: 50; dur: 0.9; delay: 0.1; motion-safe: true; reverse: true; mobile: { dist: 20 }'}
 					>
-						<h3>Fullstack &amp; Data</h3>
+						<h3>Back-end &amp; platforms</h3>
 						<ul class="bullets">
-							<li>Reactive cloud databases, typed schemas, and live subscriptions</li>
-							<li>Authenticated studio dashboards, uploads, and content workflows</li>
-							<li>Server actions, rate-limited endpoints, and secure session cookies</li>
-							<li>Clean API design built for reliability and fast iteration</li>
+							<li>Node.js, Convex real-time databases, PHP, and Laravel web backends</li>
+							<li>Authenticated studio dashboards, media storage, and typed APIs</li>
+							<li>Python tooling, scientific simulation (SimPy), and network analysis</li>
+							<li>Desktop tooling &amp; developer systems built with TypeScript and Electron</li>
 						</ul>
 					</article>
 
@@ -385,12 +454,12 @@
 						class="tile tile--card tile--group tile--g3"
 						pi-animate={'type: slide-up; dist: 50; dur: 0.9; delay: 0.15; motion-safe: true; reverse: true; mobile: { dist: 20 }'}
 					>
-						<h3>Design &amp; Motion</h3>
+						<h3>UI/UX &amp; teaching</h3>
 						<ul class="bullets">
-							<li>Editorial typography and balanced visual hierarchy</li>
-							<li>Component libraries that scale gracefully across breakpoints</li>
-							<li>Scroll-driven choreography with reduced-motion respect</li>
-							<li>Clear interactive states, feedback, and effortless navigation</li>
+							<li>Editorial visual hierarchy and reusable component systems</li>
+							<li>Prototyping, interaction design, and responsive layout polish</li>
+							<li>Curriculum design, live coding workshops, and technical mentoring</li>
+							<li>Accessible interfaces tested across keyboard and touch devices</li>
 						</ul>
 					</article>
 				</section>
@@ -421,39 +490,111 @@
 					>
 						<ul class="values">
 							<li>
-								<h3>Clarity</h3>
-								<p>Design and development belong in the same conversation so interfaces feel intuitive from the first click.</p>
+								<h3>SEO &amp; Clarity</h3>
+								<p>Semantic markup, structured data, and intuitive interfaces designed for both people and search engines.</p>
 							</li>
 							<li>
 								<h3>Maintainability</h3>
-								<p>Modular TypeScript architecture that stays clean, readable, and easy to extend as products evolve.</p>
+								<p>Modular TypeScript architecture that stays clean, documented, and easy to extend as products evolve.</p>
 							</li>
 						</ul>
 					</div>
 				</section>
 
+				{#if education.length > 0 || activities.length > 0}
+					<article
+						id="education"
+						class="tile tile--card tile--group tile--half-left"
+						pi-animate={'type: slide-right; dist: 45; dur: 0.9; motion-safe: true; reverse: true; mobile: { dist: 20 }'}
+					>
+						<header class="tile--header">
+							<h2 class="pi-light-title">Education &amp; Training</h2>
+							<a class="pi-link" href="/about/education">View</a>
+						</header>
+						<ul class="bullets">
+							{#each education as item}
+								<li>{item}</li>
+							{/each}
+						</ul>
+					</article>
+
+					<article
+						id="activities"
+						class="tile tile--card tile--group tile--half-right"
+						pi-animate={'type: slide-left; dist: 45; dur: 0.9; delay: 0.08; motion-safe: true; reverse: true; mobile: { dist: 20 }'}
+					>
+						<header class="tile--header">
+							<h2 class="pi-light-title">My activities</h2>
+							<a class="pi-link" href="/about/activities">View</a>
+						</header>
+						<ul class="bullets">
+							{#each activities as item}
+								<li>{item}</li>
+							{/each}
+						</ul>
+					</article>
+				{/if}
+
+				{#if softSkills.length > 0 || languages.length > 0}
+					<article
+						id="soft-skills"
+						class="tile tile--card tile--group tile--half-left"
+						pi-animate={'type: slide-up; dist: 45; dur: 0.9; motion-safe: true; reverse: true; mobile: { dist: 20 }'}
+					>
+						<header class="tile--header">
+							<h2 class="pi-light-title">Soft skills</h2>
+							<a class="pi-link" href="/about/soft-skills">View</a>
+						</header>
+						<ul class="soft-tags">
+							{#each softSkills as item}
+								<li>{item}</li>
+							{/each}
+						</ul>
+					</article>
+
+					<article
+						id="languages"
+						class="tile tile--card tile--group tile--half-right"
+						pi-animate={'type: slide-up; dist: 45; dur: 0.9; delay: 0.08; motion-safe: true; reverse: true; mobile: { dist: 20 }'}
+					>
+						<header class="tile--header">
+							<h2 class="pi-light-title">Spoken languages</h2>
+							<a class="pi-link" href="/about/languages">View</a>
+						</header>
+						<ul class="lang-list">
+							{#each languages as item}
+								{@const parsed = splitLanguageEntry(item)}
+								<li>
+									<span>{parsed.name}</span>
+									<span>{parsed.level}</span>
+								</li>
+							{/each}
+						</ul>
+					</article>
+				{/if}
+
 				<section
 					class="ai-wrap tile tile--card"
-					aria-labelledby="principles-title"
+					aria-labelledby="ai-title"
 					pi-animate={'type: slide-up; dist: 50; dur: 0.9; motion-safe: true; reverse: true; mobile: { dist: 20 }'}
 				>
 					<header class="tile--header">
-						<h2 id="principles-title" class="pi-light-title">Craft &amp; Collaboration</h2>
+						<h2 id="ai-title" class="pi-light-title">AI and automation</h2>
 					</header>
 					<ul class="ai-list">
 						<li>
-							<h3>Design-First Engineering</h3>
-							<p>Translating refined visual concepts directly into fluid, pixel-accurate production interfaces.</p>
+							<h3>AI Integration</h3>
+							<p>Integrating modern AI models into web products and applications to build genuinely useful capabilities.</p>
 						</li>
 						<li>
-							<h3>Live Content Workflows</h3>
-							<p>Empowering teams and owners to publish projects, updates, and media without touching deployments.</p>
+							<h3>AI Agents &amp; Tooling</h3>
+							<p>Designing structured agents and developer tools that connect models with live APIs, data, and software systems.</p>
 						</li>
 						<li>
-							<h3>Start a Conversation</h3>
+							<h3>Workflow Automation</h3>
 							<p>
-								Have a product idea or interface challenge?
-								<a class="pi-link" href="/contact">Get in touch</a> and let's explore what we can build together.
+								Streamlining engineering and product workflows with AI-assisted automation.
+								<a class="pi-link" href="/contact">Let's talk</a>.
 							</p>
 						</li>
 					</ul>

@@ -25,3 +25,7 @@ vite.config.ts.timestamp-*
 
 .firecrawl/
 .artifacts/
+
+# Playwright
+/playwright-report
+/test-results

@@ -11,7 +11,7 @@
 	import { piMotion } from '#lib/pi/motion.js';
 	import { getLenis, stopLenis, startLenis, scrollToTop } from '#lib/pi/lenis.js';
 	import { waitPreloader } from '#lib/pi/preloader.js';
-	import { splitName, splitRoleLines, buildSkillCards } from '#lib/pi/profile.js';
+	import { splitName, splitRoleLines, buildSkillCards, buildQuestions } from '#lib/pi/profile.js';
 	import HeroCanvas from '#lib/components/pi/HeroCanvas.svelte';
 	import SkillBackdrop from '#lib/components/pi/SkillBackdrop.svelte';
 
@@ -23,8 +23,13 @@
 	const nameParts = $derived(splitName(profile?.name));
 	const taglineLines = $derived(splitRoleLines(profile?.role));
 	const skillCards = $derived(buildSkillCards(profile, projects));
-	const firstBatch = $derived(projects.slice(0, 2));
-	const secondBatch = $derived(projects.slice(2, 4));
+	const questions = $derived(buildQuestions(profile));
+	const featuredPool = $derived.by(() => {
+		const flagged = projects.filter((p) => p.featured);
+		return flagged.length > 0 ? flagged : projects;
+	});
+	const firstBatch = $derived(featuredPool.slice(0, 2));
+	const secondBatch = $derived(featuredPool.slice(2, 4));
 
 	const desktopMainSize = $derived.by(() => {
 		const len = Math.max(4, nameParts.first.length);
@@ -164,14 +169,16 @@
 				else introTl.play();
 			});
 
-			// Header slides down once user scrolls past pinned hero
+			// Header is available at the very top (so visitors can navigate straight away),
+			// steps aside while the pinned hero animation scrolls, and returns once past it.
 			if (heroST) {
 				const pinnedRef = heroST;
 				const updateHeader = (st: ScrollTrigger) => {
-					shell.setHeaderPinned(st.scroll() >= st.start);
+					const y = st.scroll();
+					shell.setHeaderPinned(y < 24 || y >= pinnedRef.end);
 				};
 				const headerTrigger = ScrollTrigger.create({
-					start: () => pinnedRef.end,
+					start: 0,
 					end: 'max',
 					onUpdate: updateHeader,
 					onRefresh: updateHeader
@@ -407,7 +414,13 @@
 			</h3>
 
 			<div class="what-we-do--meta" pi-animate="type:fade; dur:0.9; delay:0.1; reverse:true;">
-				<span class="meta-pill">{profile?.experience ?? '3+'} years experience</span>
+				<span class="meta-pill">{profile?.experience ?? '5+'} years experience</span>
+				{#if profile?.company}
+					<span class="meta-pill">{profile.company}</span>
+				{/if}
+				{#if profile?.location}
+					<span class="meta-pill">{profile.location}</span>
+				{/if}
 				<span class="meta-pill">
 					{profile?.available ? 'Available for select projects' : 'Currently focused on select work'}
 				</span>
@@ -538,10 +551,9 @@
 				pi-animate={"type:fade; dur:1.4; delay:0; target:'#questions-cont'; start:top top; end:+=3600; reverse:true; mobile:{end:+=2170;}"}
 				pi-stack={'end:+=4000; dist:60; transition:0.6; scrub:0.3; mobile:{end:+=2400; dist:60; transition:0.55; scrub:0.3;}'}
 			>
-				<h3 class="questions--question pi-small-title">Does our website truly reflect who we are?</h3>
-				<h3 class="questions--question pi-small-title">How can we stand out online?</h3>
-				<h3 class="questions--question pi-small-title">Does our interface feel effortless on every screen?</h3>
-				<h3 class="questions--question pi-small-title">What opportunities are we still leaving unexplored?</h3>
+				{#each questions as q}
+					<h3 class="questions--question pi-small-title">{q}</h3>
+				{/each}
 				<h3 class="questions--question pi-small-title" data-pointer-fade>
 					{#if profile?.email}
 						<span class="questions--btn">
@@ -554,7 +566,14 @@
 						<span class="questions--btn">
 							<a class="pi-link" href="/contact" data-cursor-label="Send a message">start a conversation</a>
 						</span>
-						{#if profile?.github}
+						{#if profile?.linkedin}
+							<span class="questions--btn">
+								connect on
+								<a class="pi-link" href={profile.linkedin} target="_blank" rel="noopener noreferrer" data-cursor-label="LinkedIn">
+									linkedin
+								</a>
+							</span>
+						{:else if profile?.github}
 							<span class="questions--btn">
 								explore code on
 								<a class="pi-link" href={profile.github} target="_blank" rel="noopener noreferrer" data-cursor-label="Visit">

@@ -3,20 +3,20 @@ export type PiTheme = 'light' | 'dark';
 const STORAGE_KEY = 'pi-theme';
 
 function readInitialTheme(): PiTheme {
-	if (typeof window === 'undefined') return 'light';
+	if (typeof window === 'undefined') return 'dark';
 	try {
-		const attr = document.documentElement.getAttribute('data-theme');
-		if (attr === 'dark' || attr === 'light') return attr;
 		const stored = window.localStorage.getItem(STORAGE_KEY);
 		if (stored === 'dark' || stored === 'light') return stored;
+		const attr = document.documentElement.getAttribute('data-theme');
+		if (attr === 'dark' || attr === 'light') return attr;
 	} catch {
 		// Ignore storage access errors.
 	}
-	return 'light';
+	return 'dark';
 }
 
 class PiThemeState {
-	current = $state<PiTheme>('light');
+	current = $state<PiTheme>('dark');
 
 	init() {
 		const next = readInitialTheme();

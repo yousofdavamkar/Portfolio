@@ -60,7 +60,7 @@
 		<div class="footer--copy">
 			<p>
 				&copy;{year}&nbsp;{profile?.name || 'Yousof Davamkar'}
-				<span>{profile?.role || 'Fullstack web developer'}</span>
+				<span>{[profile?.company, profile?.location].filter(Boolean).join(' · ') || profile?.role || 'Full-Stack Web Developer'}</span>
 			</p>
 
 			<ul class="footer--contacts">
@@ -68,6 +68,13 @@
 					<li class="pi-link">
 						<a class="icon icon--email" href={`mailto:${profile.email}`}>
 							<span>{profile.email}</span>
+						</a>
+					</li>
+				{/if}
+				{#if profile?.linkedin}
+					<li class="pi-link">
+						<a class="icon icon--linkedin" href={profile.linkedin} target="_blank" rel="noopener noreferrer">
+							<span>LinkedIn</span>
 						</a>
 					</li>
 				{/if}

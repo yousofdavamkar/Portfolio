@@ -32,11 +32,20 @@
 			.map((p) => p.trim())
 			.filter(Boolean)
 	);
+	const galleryItems = $derived.by(() => {
+		if (project.gallery?.length) return project.gallery;
+		return [{ image: project.image, caption: `${project.title} preview` }];
+	});
 
 	let detailsOpen = $state(false);
 	let detailsEl = $state<HTMLDListElement>();
+	let galleryEl = $state<HTMLUListElement>();
 	let zoomDialog = $state<HTMLDialogElement>();
 	let zoomBusy = false;
+	let zoomIndex = $state(0);
+	// A prev/next request made while an animation runs; replayed when it ends instead of being dropped.
+	let pendingStep = 0;
+	let pendingClose = false;
 	let zoomState: { button: HTMLButtonElement; source: HTMLImageElement; clone: HTMLImageElement } | null = null;
 
 	function parseDurationMs(val: string, fallback: number): number {
@@ -58,13 +67,14 @@
 		};
 	}
 
-	async function openZoom(button: HTMLButtonElement) {
+	async function openZoom(button: HTMLButtonElement, idx: number) {
 		const dialog = zoomDialog;
 		if (!dialog || zoomBusy || zoomState || typeof dialog.showModal !== 'function') return;
 		const img = button.querySelector<HTMLImageElement>('img');
 		if (!img || !img.src) return;
 
 		zoomBusy = true;
+		zoomIndex = idx;
 		const clone = document.createElement('img');
 		clone.className = 'project-zoom--img';
 		clone.src = img.currentSrc || img.src;
@@ -75,6 +85,8 @@
 			await clone.decode();
 		} catch {
 			zoomBusy = false;
+			pendingStep = 0;
+			pendingClose = false;
 			return;
 		}
 
@@ -114,6 +126,69 @@
 			forceCloseZoom();
 		} finally {
 			zoomBusy = false;
+			flushPendingStep();
+		}
+	}
+
+	function flushPendingStep() {
+		const delta = pendingStep;
+		const close = pendingClose;
+		pendingStep = 0;
+		pendingClose = false;
+		if (!zoomState) return;
+		if (close) void closeZoom();
+		else if (delta) void stepZoom(delta);
+	}
+
+	async function stepZoom(delta: number) {
+		const dialog = zoomDialog;
+		if (!dialog || galleryItems.length < 2) return;
+		if (zoomBusy) {
+			pendingStep = delta;
+			return;
+		}
+		if (!zoomState) return;
+		const buttons = Array.from(galleryEl?.querySelectorAll<HTMLButtonElement>('.project-gallery--zoom') ?? []);
+		if (buttons.length < 2) return;
+		const nextIdx = (zoomIndex + delta + buttons.length) % buttons.length;
+		const nextBtn = buttons[nextIdx];
+		const nextImg = nextBtn?.querySelector<HTMLImageElement>('img');
+		if (!nextImg || !nextImg.src) return;
+
+		zoomBusy = true;
+		const nextClone = document.createElement('img');
+		nextClone.className = 'project-zoom--img';
+		nextClone.src = nextImg.currentSrc || nextImg.src;
+		nextClone.alt = nextImg.alt;
+		nextClone.setAttribute('data-cursor-label', 'Close');
+
+		try {
+			await nextClone.decode();
+		} catch {
+			zoomBusy = false;
+			flushPendingStep();
+			return;
+		}
+
+		try {
+			const prevClone = zoomState.clone;
+			zoomState.source.style.visibility = '';
+			nextImg.style.visibility = 'hidden';
+			zoomState = { button: nextBtn, source: nextImg, clone: nextClone };
+			zoomIndex = nextIdx;
+			dialog.prepend(nextClone);
+
+			const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+			const shift = reduced ? 0 : 48 * (delta >= 0 ? 1 : -1);
+			const opts = { duration: reduced ? 150 : 350, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+			await Promise.all([
+				nextClone.animate([{ opacity: 0, transform: `translateX(${shift}px)` }, { opacity: 1, transform: 'none' }], opts).finished.catch(() => {}),
+				prevClone.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: `translateX(${-shift}px)` }], { ...opts, fill: 'forwards' }).finished.catch(() => {})
+			]);
+			prevClone.remove();
+		} finally {
+			zoomBusy = false;
+			flushPendingStep();
 		}
 	}
 
@@ -122,6 +197,8 @@
 		if (!zoomState || !dialog) return;
 		const { button, source } = zoomState;
 		zoomState = null;
+		pendingStep = 0;
+		pendingClose = false;
 		source.style.visibility = '';
 		dialog.classList.remove('is-open');
 		if (dialog.open) dialog.close();
@@ -132,7 +209,12 @@
 
 	async function closeZoom() {
 		const dialog = zoomDialog;
-		if (!dialog || zoomBusy || !zoomState) return;
+		if (!dialog) return;
+		if (zoomBusy) {
+			pendingClose = true;
+			return;
+		}
+		if (!zoomState) return;
 		zoomBusy = true;
 		try {
 			const { source, clone } = zoomState;
@@ -188,10 +270,12 @@
 		};
 	}
 
-	// Re-init PiMotion cleanly whenever slug changes (including Prev / Next navigation)
+	// Depend on the slug string only: background content refreshes replace the `project`
+	// object with an equal one, and must not reset scroll, close the lightbox or rebuild motion.
+	const projectSlug = $derived(project.slug);
+
 	$effect(() => {
-		const slug = project.slug;
-		void slug;
+		void projectSlug;
 		let cancelled = false;
 		detailsOpen = false;
 		scrollToTop(true);
@@ -261,8 +345,8 @@
 					<dd>{projectYear(project, currentIndex)}</dd>
 				</div>
 				<div class="project-meta--item">
-					<dt>Summary</dt>
-					<dd>{project.summary}</dd>
+					<dt>Topic</dt>
+					<dd>{project.topic || project.summary}</dd>
 				</div>
 				{#if project.stack.length > 0}
 					<div class="project-meta--item project-meta--tags">
@@ -282,34 +366,41 @@
 
 	<section class="project-body">
 		<div class="container--wide">
-			<ul class="project-gallery is-single" aria-label="Project media">
-				<li class="project-gallery--item">
-					<div class="project-gallery--shell">
-						<figure
-							class="project-gallery--media"
-							pi-animate="type: slide-up; dur: 0.6; dist: 60; start: top 85%; ease: power1.out; reverse:true;"
-						>
-							<button
-								type="button"
-								class="project-gallery--zoom"
-								aria-haspopup="dialog"
-								aria-label={`Enlarge ${project.title} preview`}
-								data-cursor-label="Open"
-								onclick={(e) => openZoom(e.currentTarget)}
+			<ul
+				bind:this={galleryEl}
+				class="project-gallery"
+				class:is-single={galleryItems.length === 1}
+				aria-label="Project images"
+			>
+				{#each galleryItems as item, idx (item.image + idx)}
+					<li class="project-gallery--item">
+						<div class="project-gallery--shell">
+							<figure
+								class="project-gallery--media"
+								pi-animate="type: slide-up; dur: 0.6; dist: 60; start: top 85%; ease: power1.out; reverse:true;"
 							>
-								<img
-									class="project-gallery--img"
-									src={project.image}
-									alt={`${project.title} preview`}
-									width="1920"
-									height="1200"
-									loading="eager"
-									decoding="async"
-								/>
-							</button>
-						</figure>
-					</div>
-				</li>
+								<button
+									type="button"
+									class="project-gallery--zoom"
+									aria-haspopup="dialog"
+									aria-label={item.caption || `Enlarge ${project.title} preview ${idx + 1}`}
+									data-cursor-label="Open"
+									onclick={(e) => openZoom(e.currentTarget, idx)}
+								>
+									<img
+										class="project-gallery--img"
+										src={item.image}
+										alt={item.caption || `${project.title} preview ${idx + 1}`}
+										width="1920"
+										height="1200"
+										loading={idx === 0 ? 'eager' : 'lazy'}
+										decoding="async"
+									/>
+								</button>
+							</figure>
+						</div>
+					</li>
+				{/each}
 			</ul>
 
 			<div class="project-after">
@@ -317,7 +408,7 @@
 					class="project-notes"
 					pi-animate="type: slide-up; dur: 0.6; dist: 60; delay: 0.2; start: top 88%; ease: power1.out; reverse:true; target:'.project-after';"
 				>
-					<span>Category</span> {project.category}
+					<span>{project.client ? 'Client' : 'Category'}</span> {project.client || project.category}
 				</div>
 
 				{#if project.url}
@@ -351,7 +442,7 @@
 					aria-controls="project-details"
 					onclick={toggleMobileDetails}
 				>
-					<span>Case study</span>
+					<span>Details</span>
 				</button>
 
 				<dl
@@ -362,13 +453,31 @@
 					pi-animate={"type: slide-up; dur: 0.6; dist: 60; start: top 88%; ease: power1.out; reverse:true; target:'.project-after'; mobile: {disable: true}"}
 				>
 					<div class="project-details--row">
-						<dt>Case Study</dt>
+						<dt>What it does</dt>
 						<dd>
 							{#each paragraphs as para}
 								<p>{para}</p>
 							{/each}
 						</dd>
 					</div>
+					{#if project.features?.length}
+						<div class="project-details--row">
+							<dt>Features</dt>
+							<dd>
+								<ul>
+									{#each project.features as feat}
+										<li>{feat}</li>
+									{/each}
+								</ul>
+							</dd>
+						</div>
+					{/if}
+					{#if project.requirements}
+						<div class="project-details--row">
+							<dt>Requirements</dt>
+							<dd>{project.requirements}</dd>
+						</div>
+					{/if}
 					{#if project.stack.length > 0}
 						<div class="project-details--row">
 							<dt>Stack</dt>
@@ -393,10 +502,49 @@
 	class="project-zoom"
 	tabindex="-1"
 	aria-label="Enlarged project preview"
-	onclick={() => closeZoom()}
+	onclick={(e) => {
+		if (e.target instanceof Element && e.target.closest('[data-zoom-nav]')) return;
+		closeZoom();
+	}}
 	oncancel={(e) => {
 		e.preventDefault();
 		closeZoom();
 	}}
+	onkeydown={(e) => {
+		if (e.key === 'ArrowRight') {
+			e.preventDefault();
+			stepZoom(1);
+		} else if (e.key === 'ArrowLeft') {
+			e.preventDefault();
+			stepZoom(-1);
+		}
+	}}
 	onclose={() => forceCloseZoom()}
-></dialog>
+>
+	{#if galleryItems.length > 1}
+		<button
+			type="button"
+			class="project-zoom--nav project-zoom--prev"
+			data-zoom-nav="prev"
+			data-cursor-label="Prev"
+			aria-label="Previous image"
+			onclick={() => stepZoom(-1)}
+		>
+			<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+				<path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+			</svg>
+		</button>
+		<button
+			type="button"
+			class="project-zoom--nav project-zoom--next"
+			data-zoom-nav="next"
+			data-cursor-label="Next"
+			aria-label="Next image"
+			onclick={() => stepZoom(1)}
+		>
+			<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+				<path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+			</svg>
+		</button>
+	{/if}
+</dialog>

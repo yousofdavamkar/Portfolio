@@ -26,15 +26,15 @@
 		};
 
 		const render = (time: number) => {
-			ctx.fillStyle = '#07060a';
+			ctx.fillStyle = '#080807';
 			ctx.fillRect(0, 0, width, height);
 
-			// Sculptural monochrome + PlayInteractive plum fluid ribbons
+			// Sculptural obsidian + signature gold (#ffca05) fluid silk glow
 			const layers = [
-				{ cx: 0.28, cy: 0.35, r: 0.65, sx: 0.16, sy: 0.14, f1: 0.32, f2: 0.21, color: 'rgba(147, 62, 158, 0.58)' },
-				{ cx: 0.68, cy: 0.52, r: 0.72, sx: 0.18, sy: 0.18, f1: -0.25, f2: 0.3, color: 'rgba(232, 224, 240, 0.34)' },
-				{ cx: 0.42, cy: 0.74, r: 0.58, sx: 0.2, sy: 0.12, f1: 0.41, f2: -0.28, color: 'rgba(191, 132, 199, 0.42)' },
-				{ cx: 0.22, cy: 0.62, r: 0.5, sx: 0.12, sy: 0.22, f1: -0.35, f2: 0.19, color: 'rgba(255, 255, 255, 0.24)' }
+				{ cx: 0.28, cy: 0.36, r: 0.68, sx: 0.16, sy: 0.14, f1: 0.32, f2: 0.21, color: 'rgba(255, 202, 5, 0.56)' },
+				{ cx: 0.68, cy: 0.52, r: 0.72, sx: 0.18, sy: 0.18, f1: -0.25, f2: 0.3, color: 'rgba(255, 232, 156, 0.28)' },
+				{ cx: 0.42, cy: 0.74, r: 0.58, sx: 0.2, sy: 0.12, f1: 0.41, f2: -0.28, color: 'rgba(214, 154, 0, 0.46)' },
+				{ cx: 0.22, cy: 0.62, r: 0.5, sx: 0.12, sy: 0.22, f1: -0.35, f2: 0.19, color: 'rgba(255, 218, 92, 0.32)' }
 			];
 
 			ctx.globalCompositeOperation = 'screen';
@@ -51,15 +51,15 @@
 				ctx.fillRect(0, 0, width, height);
 			}
 
-			// Flowing topographic silk waves so knockout letters reveal crisp graphic motion
+			// Flowing molten-gold & champagne topographic contours
 			ctx.globalCompositeOperation = 'lighter';
 			const lines = 22;
 			for (let i = 0; i < lines; i++) {
 				const progress = i / (lines - 1);
 				ctx.beginPath();
 				const baseY = height * (0.06 + progress * 0.88);
-				const alpha = 0.06 + Math.sin(progress * Math.PI) * 0.16;
-				ctx.strokeStyle = i % 3 === 0 ? `rgba(191, 132, 199, ${alpha})` : `rgba(255, 255, 255, ${alpha * 0.85})`;
+				const alpha = 0.06 + Math.sin(progress * Math.PI) * 0.18;
+				ctx.strokeStyle = i % 3 === 0 ? `rgba(255, 202, 5, ${alpha})` : `rgba(255, 240, 194, ${alpha * 0.65})`;
 				ctx.lineWidth = Math.max(1, maxDim * 0.0014);
 
 				const steps = 40;
